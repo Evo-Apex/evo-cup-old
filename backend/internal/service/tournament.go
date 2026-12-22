@@ -494,6 +494,9 @@ func (s *Service) CreateTournament(adminID string, in CreateTournamentInput) (*T
 	if err != nil {
 		return nil, err
 	}
+	if err := validateRewardMode(mode, rewardType); err != nil {
+		return nil, err
+	}
 	// 波 P14：地图恢复多选（大逃杀轮转池最多 3 张、竞技场 1 张），逗号串存库。
 	mapIDs, err := normalizeTournamentMaps(mode, in.Map)
 	if err != nil {
@@ -1154,11 +1157,40 @@ func (s *Service) UpdateTournament(adminID, tournamentID string, patch Tournamen
 	for column, value := range rewardChanges {
 		updates[column] = value
 	}
+	// 校验修改后的组合，允许同时改模式和奖励。旧赛事仍可编辑其他信息或取消。
+	nextReward, rewardChanged := rewardChanges["reward_type"].(model.RewardType)
+	if !rewardChanged {
+		nextReward = t.RewardType
+	}
+	publishing := t.Status == model.TStatusDraft && patch.Status != nil && updates["status"] != model.TStatusCancelled
+	if modeChanged || rewardChanged || publishing {
+		if err := validateRewardMode(effectiveMode, nextReward); err != nil {
+			return nil, err
+		}
+	}
 	if err := updateMetalEvent(&t, patch, updates); err != nil {
 		return nil, err
 	}
 	if len(updates) > 0 {
-		if err := s.DB.Model(&t).Updates(updates).Error; err != nil {
+		err := s.DB.Transaction(func(tx *gorm.DB) error {
+			if err := guardEPEventUpdate(tx, t.ID, updates); err != nil {
+				return err
+			}
+			q := tx.Model(&t)
+			if patch.Mode != nil || rewardChanged || publishing {
+				// 避免两名管理员分别改模式和奖励，两次单独校验都通过却写出无效组合。
+				q = q.Where("mode = ? AND reward_type = ?", t.Mode, t.RewardType)
+			}
+			result := q.Updates(updates)
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected == 0 {
+				return Conflict("赛事已变更，请刷新后重新核对模式和奖励")
+			}
+			return nil
+		})
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -1227,6 +1259,16 @@ func (s *Service) DeleteTournament(actor *model.User, tournamentID string) error
 	}
 
 	err = s.DB.Transaction(func(tx *gorm.DB) error {
+		locked, settled, err := lockEPEvent(tx, t.ID)
+		if err != nil {
+			return err
+		}
+		if settled {
+			return Conflict(epSourceLocked)
+		}
+		if !deletableTournamentStatus(locked.Status) {
+			return Conflict("赛事状态已变更，无法删除，请刷新后核对")
+		}
 		if err := tx.Where("tournament_id = ?", t.ID).Delete(&model.MatchResult{}).Error; err != nil {
 			return err
 		}
@@ -3124,6 +3166,9 @@ func (s *Service) CloneTournament(actor *model.User, tournamentID string, in Clo
 	}
 
 	clone := newTournamentClone(src, title, startsAt, actor.ID, s.uniqueSlug(title))
+	if err := validateRewardMode(clone.Mode, clone.RewardType); err != nil {
+		return nil, BadRequest("原赛事的 EP 奖励与模式不匹配，无法直接复制。请新建赛事并选择其他奖励")
+	}
 	if err := s.DB.Create(clone).Error; err != nil {
 		return nil, ErrFromDB(err, "复制赛事失败")
 	}

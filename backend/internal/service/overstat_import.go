@@ -152,6 +152,10 @@ func (s *Service) planOverstatImport(in OverstatImportInput) (*overstatPlan, err
 		view.Blockers = append(view.Blockers, fmt.Sprintf("这份数据已经导入过了：《%s》", same.Title))
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
+	} else if used, err := epSourceTaken(s.DB, plan.record.Fingerprint, plan.record.TournamentID); err != nil {
+		return nil, err
+	} else if used {
+		view.Blockers = append(view.Blockers, epSourceUsed)
 	}
 	if err := s.matchOverstatTeams(plan, in.Teams); err != nil {
 		return nil, err
@@ -160,6 +164,13 @@ func (s *Service) planOverstatImport(in OverstatImportInput) (*overstatPlan, err
 		return nil, err
 	}
 	s.describeOverstatStandings(plan)
+	if plan.tournament != nil && (!plan.record.Final || !plan.standings) {
+		if settled, err := hasEPSettlement(s.DB, plan.tournament.ID); err != nil {
+			return nil, err
+		} else if settled {
+			view.Blockers = append(view.Blockers, epSourceIncomplete)
+		}
+	}
 	return plan, s.previewOverstatElo(plan)
 }
 
@@ -642,23 +653,37 @@ func (s *Service) ConfirmOverstatImport(actor *model.User, in OverstatImportInpu
 		record.CreatedBy, record.CreatedAt = actor.ID, now
 	}
 	record.UpdatedAt = now
+	finalized := false
 	err = s.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Exec("SELECT pg_advisory_xact_lock(?)", eloRebuildLock).Error; err != nil {
 			return err
 		}
-		if !plan.preview.Replaces {
-			// 两个管理员同时点确认时，后一个在这里发现已经导过了。
-			var count int64
-			query := tx.Model(&model.OverstatImport{}).Where("fingerprint = ?", record.Fingerprint)
-			if record.TournamentID != "" {
-				query = query.Or("tournament_id = ?", record.TournamentID)
-			}
-			if err := query.Count(&count).Error; err != nil {
+		// 新导入与覆盖都在锁内重查。旧赛果即便已被原场重导替换，也不能跨场发放。
+		var count int64
+		query := tx.Model(&model.OverstatImport{}).Where("fingerprint = ? AND id <> ?", record.Fingerprint, record.ID)
+		settled := false
+		if record.TournamentID != "" {
+			current, paid, err := lockEPEvent(tx, record.TournamentID)
+			if err != nil {
 				return err
 			}
-			if count > 0 {
-				return Conflict("这场刚刚已经被别人导入了，请刷新看看")
+			if paid && (!record.Final || !plan.standings) {
+				return Conflict(epSourceIncomplete)
 			}
+			settled = paid
+			plan.tournament = current
+			query = query.Or("tournament_id = ? AND id <> ?", record.TournamentID, record.ID)
+		}
+		if err := query.Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			return Conflict("这场刚刚已经被别人导入了，请刷新看看")
+		}
+		if used, err := epSourceTaken(tx, record.Fingerprint, record.TournamentID); err != nil {
+			return err
+		} else if used {
+			return Conflict(epSourceUsed)
 		}
 		// 覆盖就是删掉旧的再建（编号不变）：用 Save 会把空的 tournament_id 写成空字符串，uuid 列不收。
 		if err := tx.Delete(&model.OverstatImport{}, "id = ?", record.ID).Error; err != nil {
@@ -675,12 +700,34 @@ func (s *Service) ConfirmOverstatImport(actor *model.User, in OverstatImportInpu
 				return err
 			}
 		}
+		if settled {
+			// 有过发放的场次不能在提交和定冠军之间暴露为进行中，赛果核验失败则整笔回滚。
+			view, err := (&Service{DB: tx}).ComputeStandings(record.TournamentID)
+			if err != nil {
+				return err
+			}
+			if err := finishOverstatStandings(tx, view, record); err != nil {
+				return err
+			}
+			preview, err := previewEP(tx, record.TournamentID, nil, false)
+			if err != nil {
+				return err
+			}
+			if preview.sourceFingerprint == "" {
+				return Conflict("重导未通过 EP 核验，保留原赛果：%s", strings.Join(preview.Issues, "；"))
+			}
+			finalized = true
+		}
 		return rebuildElo(tx)
 	})
 	if err != nil {
 		return nil, ErrFromDB(err, "导入失败，什么都没有改")
 	}
-	if err := s.afterOverstatChange(plan.tournament, plan.standings, record); err != nil {
+	toFinalize := record
+	if finalized {
+		toFinalize = nil
+	}
+	if err := s.afterOverstatChange(plan.tournament, plan.standings, toFinalize); err != nil {
 		return nil, err
 	}
 	action := "导入"
@@ -793,7 +840,19 @@ func legendFromOverstat(name string) (string, bool) {
 	return "", false
 }
 
-// afterOverstatChange 事务之后：定冠军和状态、清缓存、推送给正在看的页面。
+func finishOverstatStandings(tx *gorm.DB, view *StandingsView, record *model.OverstatImport) error {
+	champion := ""
+	if view.Champion != nil {
+		champion = view.Champion.ID
+	} else if len(view.Rows) > 0 && view.Rows[0].Rounds > 0 && len(record.Data.Teams) > 0 && record.Teams[record.Data.Teams[0].Name] == view.Rows[0].TeamID {
+		// 积分制：Overstat 的第一名和网站的第一名是同一支队才定；对不上（例如第一名没在网站报名）就留空。
+		champion = view.Rows[0].TeamID
+	}
+	return tx.Model(&model.Tournament{}).Where("id = ?", record.TournamentID).
+		Updates(map[string]any{"status": model.TStatusFinished, "champion_team_id": champion}).Error
+}
+
+// afterOverstatChange 事务之后：按需定冠军和状态、清缓存、推送给正在看的页面。
 func (s *Service) afterOverstatChange(t *model.Tournament, standings bool, record *model.OverstatImport) error {
 	s.InvalidatePoints()
 	if t == nil {
@@ -808,15 +867,7 @@ func (s *Service) afterOverstatChange(t *model.Tournament, standings bool, recor
 		return err
 	}
 	if record != nil && record.Final {
-		champion := ""
-		if view.Champion != nil {
-			champion = view.Champion.ID
-		} else if len(view.Rows) > 0 && view.Rows[0].Rounds > 0 && record.Teams[record.Data.Teams[0].Name] == view.Rows[0].TeamID {
-			// 积分制：Overstat 的第一名和网站的第一名是同一支队才定；对不上（例如第一名没在网站报名）就留空。
-			champion = view.Rows[0].TeamID
-		}
-		if err := s.DB.Model(&model.Tournament{}).Where("id = ?", t.ID).
-			Updates(map[string]any{"status": model.TStatusFinished, "champion_team_id": champion}).Error; err != nil {
+		if err := finishOverstatStandings(s.DB, view, record); err != nil {
 			return err
 		}
 		s.ReleaseMercenaryLoans(t.ID)

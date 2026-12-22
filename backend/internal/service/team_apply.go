@@ -360,7 +360,7 @@ func (s *Service) notifyTeamVerify(team *model.Team) {
 // 顺序固定为「先子表后主表」：这些外键在 model 里没挂级联删除
 // （models.go 不归本文件所有），漏删任何一张都会在 DELETE teams 时
 // 被数据库以 23503 外键冲突顶回来，运营看到的只是「服务器开小差」。
-// 报名与成绩一并删除 —— 战队解散后它们失去了归属主体，留着只会让积分榜算出幽灵队。
+// 有 EP 参赛依赖的战队先阻止硬删。其余战队删除时一并清理失去归属的报名与成绩。
 func (s *Service) DeleteTeamByAdmin(actor *model.User, teamID string) error {
 	if err := s.RequireAdminAccess(actor); err != nil {
 		return err
@@ -369,15 +369,16 @@ func (s *Service) DeleteTeamByAdmin(actor *model.User, teamID string) error {
 	if id == "" {
 		return NotFound("战队不存在")
 	}
-	var team model.Team
-	if err := s.DB.First(&team, "id = ?", id).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return NotFound("战队不存在")
-		}
-		return err
-	}
-
+	var team *model.Team
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
+		var err error
+		team, err = lockTeamForDeletion(tx, id)
+		if err != nil {
+			return err
+		}
+		if err := guardEPTeamDeletion(tx, team.ID); err != nil {
+			return err
+		}
 		cleanups := []struct {
 			label string
 			model any

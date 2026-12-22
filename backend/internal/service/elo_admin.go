@@ -159,8 +159,22 @@ func (s *Service) DeleteOverstatImport(actor *model.User, id string) error {
 		}
 	}
 	err = s.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Delete(&model.OverstatImport{}, "id = ?", item.ID).Error; err != nil {
+		if err := tx.Exec("SELECT pg_advisory_xact_lock(?)", eloRebuildLock).Error; err != nil {
 			return err
+		}
+		if item.TournamentID != "" {
+			if _, settled, err := lockEPEvent(tx, item.TournamentID); err != nil {
+				return err
+			} else if settled {
+				return Conflict(epSourceLocked)
+			}
+		}
+		result := tx.Delete(&model.OverstatImport{}, "id = ? AND updated_at = ?", item.ID, item.UpdatedAt)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return Conflict("导入记录已变更，请刷新后重试")
 		}
 		if standings {
 			if err := clearTournamentMatches(tx, t.ID); err != nil {

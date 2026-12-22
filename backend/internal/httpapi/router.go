@@ -94,6 +94,8 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	})
 
 	api := router.Group("/api")
+	registerEPRoutes(api, svc)
+	registerShopRoutes(api, svc)
 
 	// 公开：赛事与积分榜（列表类带 ETag，见 respondPublicJSON）
 	api.GET("/tournaments", tournaments.list)

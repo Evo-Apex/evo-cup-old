@@ -132,6 +132,15 @@ func Migrate(db *gorm.DB) error {
 	); err != nil {
 		return err
 	}
+	if err := db.AutoMigrate(model.EPModels()...); err != nil {
+		return err
+	}
+	if err := model.ProtectEPLedger(db); err != nil {
+		return err
+	}
+	if err := db.AutoMigrate(model.ShopModels()...); err != nil {
+		return err
+	}
 	// 手动改分、网站上没有的比赛没有赛事。旧库的这一列是 NOT NULL，AutoMigrate 不会去掉，
 	// 不去掉的话这两种记录都写不进去。
 	if err := db.Exec(`ALTER TABLE elo_histories ALTER COLUMN tournament_id DROP NOT NULL`).Error; err != nil {
