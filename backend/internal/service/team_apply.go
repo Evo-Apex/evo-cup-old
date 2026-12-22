@@ -257,6 +257,11 @@ func (s *Service) UpdateTeamByAdmin(actor *model.User, teamID string, patch Admi
 	if err := s.RequireAdminAccess(actor); err != nil {
 		return nil, err
 	}
+	if patch.VerifyStatus != nil || patch.VerifyNote != nil {
+		if err := s.RequirePermissionForUser(actor, PermTeamsManage); err != nil {
+			return nil, err
+		}
+	}
 	id := strings.TrimSpace(teamID)
 	if id == "" {
 		return nil, NotFound("战队不存在")
@@ -284,13 +289,14 @@ func (s *Service) UpdateTeamByAdmin(actor *model.User, teamID string, patch Admi
 			return NotFound("战队不存在")
 		}
 		// 锁内重算：进事务前可能有另一个运营刚改过同一个字段，也可能刚有人抢走了这个名字。
-		columns, _, err := adminTeamPatchColumns(&locked, patch, actor.ID, now)
+		columns, verifyChanged, err = adminTeamPatchColumns(&locked, patch, actor.ID, now)
 		if err != nil {
 			return err
 		}
 		if len(columns) == 0 {
 			return nil
 		}
+		verifyChanged = verifyChanged || (columns["verify_note"] != nil && locked.VerifyStatus == model.VerifyNone)
 		if name, ok := columns["name"].(string); ok {
 			taken, err := teamNameTaken(tx, name, locked.ID)
 			if err != nil {
@@ -339,6 +345,11 @@ func (s *Service) notifyTeamVerify(team *model.Team) {
 		return
 	}
 	switch team.VerifyStatus {
+	case model.VerifyNone:
+		if note := strings.TrimSpace(team.VerifyNote); note != "" {
+			s.notify(team.CaptainID, NotifyTeamVerify, "请补充战队资料",
+				"「"+team.Name+"」需要补充资料："+note+"。修改战队资料并保存后将重新提交审核。", "/teams/"+team.ID)
+		}
 	case model.VerifyApproved:
 		s.notify(team.CaptainID, NotifyTeamVerify, "战队审核已通过",
 			"「"+team.Name+"」已通过赛事组审核，现在可以报名参赛了。", "/teams/"+team.ID)

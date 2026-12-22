@@ -117,6 +117,7 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	api.GET("/players/:id", players.profile)
 	api.GET("/players/:id/laurels", players.laurels)
 	api.GET("/players/:id/metal-medal", players.metalMedal)
+	api.GET("/players/:id/community-medals", players.communityMedals)
 	api.GET("/players/:id/elo-history", players.eloHistory)
 
 	// 转会：大厅公开只读，池子与报价需要登录
@@ -325,6 +326,8 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	admin.GET("/elo/claims", elo.claims)
 	admin.PATCH("/elo/claims/:id", elo.reviewClaim)
 	admin.POST("/elo/accounts", elo.adminSetOverstat)
+	admin.GET("/elo/accounts/:id", elo.adminAccounts)
+	admin.PATCH("/elo/accounts/:id", elo.replaceAccount)
 
 	// 管理员：后台联动
 	admin.GET("/tournaments", adminMgr.tournaments)
@@ -353,6 +356,11 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	admin.GET("/laurels", players.laurelReview)
 	admin.GET("/metal-medals", players.metalMedals)
 	admin.PATCH("/metal-medals/:id", players.adjustMetalMedal)
+	admin.GET("/community-medals/:kind", players.communityMedalList)
+	admin.PATCH("/community-medals/:kind/:id", players.adjustCommunityMedal)
+	admin.GET("/post-review/:id", players.postReview)
+	admin.PATCH("/post-review/:id", players.updatePostReview)
+	admin.POST("/post-review/:id/settle", players.settlePostReview)
 	admin.PATCH("/laurels/:id", players.adjustLaurel)
 	admin.PATCH("/player-verifications/:id", adminVerify.review)
 	admin.GET("/transfers", transfers.adminList)

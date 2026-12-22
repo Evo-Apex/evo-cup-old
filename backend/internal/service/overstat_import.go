@@ -106,6 +106,7 @@ type overstatPlan struct {
 	preview    *OverstatPreview
 	tournament *model.Tournament
 	record     *model.OverstatImport
+	prior      map[string]model.OverstatPlayer
 	binding    map[string]string // 这场每个人绑的账号，空字符串是不绑
 	standings  bool              // 要不要更新积分榜
 	options    map[string]OverstatTeamOption
@@ -395,7 +396,9 @@ func (s *Service) matchOverstatPlayers(plan *overstatPlan, picked map[string]str
 		return err
 	}
 	bound := map[string]string{}
+	plan.prior = make(map[string]model.OverstatPlayer, len(known))
 	for _, p := range known {
+		plan.prior[p.OverstatID] = p
 		bound[p.OverstatID] = p.UserID
 	}
 	// 名字一样的账号：EA ID、昵称、用户名都看，EA ID 优先。
@@ -417,7 +420,7 @@ func (s *Service) matchOverstatPlayers(plan *overstatPlan, picked map[string]str
 	for _, p := range match.Players {
 		choice, how := bound[p.ID], "bound"
 		guess := ""
-		if choice == "" {
+		if choice == "" && plan.prior[p.ID].BindingSource != "unbound" {
 			guess = guessOverstatUser(p.Name, users, inTeam[plan.record.Teams[p.Team]])
 		}
 		if value, ok := picked[p.ID]; ok && value != bound[p.ID] {
@@ -694,18 +697,43 @@ func (s *Service) ConfirmOverstatImport(actor *model.User, in OverstatImportInpu
 
 // saveOverstatPlayers 记下这场每个人的编号、名字和绑定。
 func saveOverstatPlayers(tx *gorm.DB, plan *overstatPlan, actorID string, now time.Time) error {
+	// 管理员解绑后，同名导入不能再次把错误账号自动绑回去。
+	sources := make(map[string]string, len(plan.preview.Players))
+	ids := make([]string, 0, len(plan.preview.Players))
+	for _, p := range plan.preview.Players {
+		ids = append(ids, p.OverstatID)
+		sources[p.OverstatID] = p.Source
+	}
+	var current []model.OverstatPlayer
+	if err := tx.Where("overstat_id IN ?", ids).Find(&current).Error; err != nil {
+		return err
+	}
+	for _, p := range current {
+		old := plan.prior[p.OverstatID]
+		if p.UserID != old.UserID || p.BindingSource != old.BindingSource {
+			return Conflict("选手绑定已变更，请重新预览赛果")
+		}
+	}
 	rows := make([]model.OverstatPlayer, 0, len(plan.record.Data.Players))
 	for _, p := range plan.record.Data.Players {
 		row := model.OverstatPlayer{OverstatID: p.ID, Name: p.Name, Team: p.Team, UserID: plan.binding[p.ID],
 			Rating: scoring.EloInitRating, Best: scoring.EloInitRating, UpdatedAt: now}
-		if row.UserID != "" {
-			row.BoundBy = actorID
+		prev := plan.prior[p.ID]
+		switch {
+		case prev.UserID == row.UserID:
+			row.BoundBy, row.BindingSource = prev.BoundBy, prev.BindingSource
+		case row.UserID == "":
+			row.BoundBy, row.BindingSource = actorID, "unbound"
+		case sources[p.ID] == "name":
+			row.BoundBy, row.BindingSource = actorID, "auto"
+		default:
+			row.BoundBy, row.BindingSource = actorID, "manual"
 		}
 		rows = append(rows, row)
 	}
 	return tx.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "overstat_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"name", "team", "user_id", "bound_by", "updated_at"}),
+		DoUpdates: clause.AssignmentColumns([]string{"name", "team", "user_id", "bound_by", "binding_source", "updated_at"}),
 	}).Create(&rows).Error
 }
 

@@ -85,6 +85,8 @@ func Migrate(db *gorm.DB) error {
 		&model.MatchLegendPick{},
 		&model.LaurelOverride{},
 		&model.MetalMedal{},
+		&model.CommunityMedal{},
+		&model.PostReview{},
 		// 跳点板选点（drop_picks）：0023 留下的表，老库才有；下面那条裸 DDL
 		// idx_drop_picks_tournament 无条件往上建索引，新库 relation 不存在会让
 		// Migrate 直接崩（api 容器起不来，CI 新卷每次必踩）——模型归队 AutoMigrate，
