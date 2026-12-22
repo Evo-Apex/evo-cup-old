@@ -250,7 +250,7 @@ Row：`{rank, teamId, name, tag, logoUrl, totalPoints, totalKills, rounds, bestM
 | POST | `/api/admin/registrations/actions` | `{ids:[], action, note?}` → `{items, failed}`；批量动作，单条失败不中断整批 |
 | GET | `/api/admin/audit/filtered?actor=&action=&targetType=&from=&to=&limit=&offset=` | `{items,total,limit,offset}`；action 支持逗号多选与 `news.*` 前缀 |
 | GET | `/api/admin/todos` | `{todayTournaments, uncheckedTeams, matchesWithoutResults, tournaments}` |
-| GET | `/api/admin/penalties?type=&tournamentId=&limit=&offset=` | 判罚总账（取消资格/移出/置零/禁言） |
+| GET | `/api/admin/penalties?type=&tournamentId=&limit=&offset=` | 判罚总账（取消资格/移出/置零） |
 | POST | `/api/admin/penalties/:id/revoke` | 撤销判罚（留痕，不删除） |
 
 `AdminStats`：`{users, teams, tournaments, registrations, news, ongoing, waitlist, recentRegistrations: [{teamName, tournamentTitle, status, createdAt}], statusBreakdown: [{status, count}]}`
@@ -408,7 +408,7 @@ Row：`{rank, teamId, name, tag, logoUrl, totalPoints, totalKills, rounds, bestM
 > **EVO 剥除**：矩阵管理面 `GET/PATCH /api/admin/permissions` 随「权限矩阵」页（`/admin/permissions`）与「管理员」页（`/admin/admins`）下线；`/api/me/permissions` 读面保留，后台导航显隐与按钮闸门不变。按人覆盖（`GET/PUT/DELETE /api/admin/users/:id/permissions`）一并移除，库里遗留的覆盖行仍参与 `/me/permissions` 解析。
 
 - 默认矩阵：admin 全开；maintainer 无 backup.* / audit.export / settings / permissions；organizer 仅赛事+分析；captain/player 无。
-- 权限键：backup.read/restore、audit.read/export、feedback.manage、appeals.manage、users/teams/tournaments/news/chat.manage、analytics.read、settings.manage、permissions.manage。
+- 权限键：backup.read/restore、audit.read/export、feedback.manage、appeals.manage、users/teams/tournaments/news.manage、analytics.read、settings.manage、permissions.manage。
 - 后端闸门：备份导出/恢复、审计查看/导出、反馈详情、批量操作按权限 403「没有该操作权限」。
 
 ## v28 新增（玩家判罚 / 自动备份）
@@ -431,7 +431,7 @@ Row：`{rank, teamId, name, tag, logoUrl, totalPoints, totalKills, rounds, bestM
 
 > **EVO 剥除**：自建角色写面（`POST /api/admin/roles`、`PATCH/DELETE /api/admin/roles/:key`、角色详情、`GET /api/admin/role-templates` 预设、`PUT/DELETE /api/admin/roles/:key/permissions` 整矩阵保存/重置）随「权限矩阵」页下线，只留 `GET /api/admin/roles` 列表读面。库里已有的自建角色照常参与 AdminAccess 判定与用户页角色下拉。
 
-- 权限细分：applications.review、registrations.manage、users.password、tournaments.create/update/delete、teams.members、news.publish、chat.delete、feedback.read、appeals.read/review、roles.manage 等；旧键作别名整族展开（旧覆盖不失效）。
+- 权限细分：applications.review、registrations.manage、users.password、tournaments.create/update/delete、teams.members、news.publish、feedback.read、appeals.read/review、roles.manage 等；旧键作别名整族展开（旧覆盖不失效）。
 - 全站备份：14 张表、users 含 passwordHash（version 2）；恢复原样写回密码，恢复后可直接登录；旧 v1 备份回落随机密码。
 - ELO 归位：不再作为赛事计分模式；选手卡片与积分选手榜显示 ELO；积分中心忽略 division 合并统计。
 - 自建角色：base ∈ 五级内置，key 2-32 小写字母数字下划线；backend admin 准入走 AdminAccess（base=admin/maintainer 可进后台）。

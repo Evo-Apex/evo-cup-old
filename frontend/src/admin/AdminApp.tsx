@@ -13,7 +13,6 @@ import {
   Vote,
   LayoutDashboard,
   Menu,
-  MessagesSquare,
   Megaphone,
   Medal,
   Palette,
@@ -52,7 +51,6 @@ import TournamentTeams from "./pages/TournamentTeams";
 import PlayerStats from "./pages/PlayerStats";
 import { Seo } from "@/components/Seo";
 import Applications from "./pages/Applications";
-import Chat from "./pages/Chat";
 import UsersPage from "./pages/Users";
 import { STAFF_ROLES, isStaffRole, isSuperAdmin, normalizeRole, roleLabel, type AdminRole } from "./components/roles";
 
@@ -121,7 +119,6 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/admin/reviews", label: "审核管理", hint: "team", icon: UserCheck, perms: ["users.manage", "teams.manage"] },
       { to: "/admin/teams", label: "战队", hint: "team", icon: UsersRound, perms: ["teams.members", "teams.manage"] },
-      { to: "/admin/chat", label: "聊天治理", hint: "chat", icon: MessagesSquare, perms: ["chat.delete", "chat.manage"] },
       { to: "/admin/users", label: "用户", hint: "user", icon: Users, allow: STAFF_ROLES, perms: ["users.manage", "users.password"] },
       { to: "/admin/feedback", label: "反馈队列", hint: "inbox", icon: Inbox, perms: ["feedback.read", "feedback.manage"] },
       { to: "/admin/appeals", label: "申诉队列", hint: "appeal", icon: Gavel, perms: ["appeals.read", "appeals.review", "appeals.manage"] },
@@ -132,8 +129,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/admin/audit", label: "审计日志", hint: "audit", icon: ScrollText, perm: "audit.read" },
       // 判罚记录是「谁被怎么处理过」的时间线，跟审计同属系统组：都是留痕类页面。
-      // 判罚列表接口只挂 adminOnly，页面入口对齐「能读申诉 / 能禁言」这两类实际闸门。
-      { to: "/admin/penalties", label: "判罚记录", hint: "penalty", icon: Gavel, perms: ["appeals.read", "appeals.review", "appeals.manage", "chat.delete"] },
+      { to: "/admin/penalties", label: "判罚记录", hint: "penalty", icon: Gavel, perms: ["appeals.read", "appeals.review", "appeals.manage"] },
       { to: "/admin/backup", label: "数据备份", hint: "backup", icon: DatabaseBackup, allow: ["admin"], perm: "backup.read" },
       // EVO 剥除：「权限矩阵」(/admin/permissions) 与「管理员」(/admin/admins)
       // 两个管理页连同导航项下线——后端矩阵管理面与管理员名单接口一并移除，
@@ -565,7 +561,6 @@ export function AdminApp() {
             <Route path="applications" element={gate("/admin/applications", <Applications />)} />
             <Route path="elo" element={gate("/admin/elo", <EloPage />)} />
             <Route path="teams" element={gate("/admin/teams", <Teams />)} />
-            <Route path="chat" element={gate("/admin/chat", <Chat />)} />
             {/* 维护员能看用户表，但页面内角色列 / 删除按钮按权限只读 */}
             <Route path="users" element={gate("/admin/users", <UsersPage />)} />
             <Route path="analytics" element={gate("/admin/analytics", <Analytics />)} />
@@ -574,7 +569,7 @@ export function AdminApp() {
             <Route path="appeals" element={gate("/admin/appeals", <Appeals />)} />
             <Route path="casual-votes" element={gate("/admin/casual-votes", <CasualVotesAdmin />)} />
             <Route path="backup" element={gate("/admin/backup", <Backup />)} />
-            {/* 判罚记录：取消资格 / 移出报名 / 单局置零 / 禁言的统一时间线，可撤销 */}
+            {/* 判罚记录：取消资格 / 移出报名 / 单局置零的统一时间线，可撤销 */}
             <Route path="penalties" element={gate("/admin/penalties", <Penalties />)} />
             <Route path="design" element={gate("/admin/design", <DesignPage />)} />
             <Route path="settings" element={gate("/admin/settings", <SettingsPage />)} />

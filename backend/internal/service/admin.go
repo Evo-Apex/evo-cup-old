@@ -720,10 +720,7 @@ func (s *Service) AdminDeleteUser(actor *model.User, userID string) error {
 			Update("user_id", nil).Error; err != nil {
 			return err
 		}
-		// 聊天六件套：chat_messages / chat_mutes / chat_moderation_events 的 user_id
-		// 外键当年是 AutoMigrate 裸建的（没有 ON DELETE CASCADE），chat_reports 挂在
-		// 举报人与被举报消息上。不先清干净，删用户直接 23503 —— e2e 的聊天段会
-		// 给测试用户留下消息，干净卷上必踩。
+		// 旧库的聊天记录可能引用该用户，先清理举报和关联记录再删除账号。
 		if err := tx.Where("reporter_id = ?", user.ID).Delete(&model.ChatReport{}).Error; err != nil {
 			return err
 		}

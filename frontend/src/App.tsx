@@ -36,7 +36,6 @@ function lazyPage(loader: () => Promise<{ default: ComponentType<any> }>) {
 const AdminApp = lazyPage(() => import("@/admin/AdminApp"));
 const AuthPage = lazyPage(() => import("@/pages/Auth"));
 const CasualVotes = lazyPage(() => import("@/pages/CasualVotes"));
-const ChatPage = lazyPage(() => import("@/pages/Chat"));
 const Feedback = lazyPage(() => import("@/pages/Feedback"));
 const Hall = lazyPage(() => import("@/pages/Hall"));
 const Home = lazyPage(() => import("@/pages/Home"));
@@ -109,7 +108,6 @@ export default function App() {
             <Route path="lft" element={<Navigate to="/hall?type=lfg" replace />} />
             <Route path="hall" element={<Hall />} />
             <Route path="feedback" element={<Feedback />} />
-            <Route path="chat" element={<ChatPage />} />
             <Route path="tools" element={<Tools />} />
             <Route
               path="profile"

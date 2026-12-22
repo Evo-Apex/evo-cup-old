@@ -93,8 +93,7 @@ func Migrate(db *gorm.DB) error {
 		// 赛事报名申请（赛事页队长提交入口）：表名 tournament_applications，
 		// 跟 team_applications（入队 / 转会申请）一字之差，之前只靠老库里的表活着。
 		&model.TournamentApplication{},
-		// 聊天六件套：消息 / 禁言 / 审核事件 / 屏蔽词库 / 举报。同样只靠老库，
-		// 新库上整族 chat 接口 500（CI 干净卷每次必踩）。
+		// 保留历史聊天数据的表结构，删除用户时仍需清理相关外键。
 		&model.ChatMessage{},
 		&model.ChatMute{},
 		&model.ChatModerationEvent{},

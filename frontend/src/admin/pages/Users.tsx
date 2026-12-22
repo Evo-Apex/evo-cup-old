@@ -1164,7 +1164,7 @@ function BulkDeleteUsersDialog({
         <ul className="space-y-1 border border-line/70 bg-panel-2/40 px-4 py-2.5 text-[12px] leading-relaxed text-muted">
           <li>· 战队成员关系；他作为队长且队内只有自己时，战队与赛事报名一并删除</li>
           <li>· 转会邀请与记录、求组队（LFT）与观战申请</li>
-          <li>· 站内通知、聊天消息 / 禁言 / 拦截记录、大厅帖子与点赞评论</li>
+          <li>· 站内通知、历史聊天记录及相关处置记录、大厅帖子与点赞评论</li>
           <li>· 反馈与埋点保留内容，但会把账号脱敏成匿名</li>
         </ul>
         <p className="flex items-start gap-2 border border-ember/40 bg-ember/10 px-3 py-2.5 text-[12px] leading-relaxed text-ember">
