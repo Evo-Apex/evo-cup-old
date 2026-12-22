@@ -53,7 +53,7 @@ import {
   landingSettingOf,
   type LandingSetting,
 } from "@/features/landing/LandingSettingField";
-import { rewardsLocked } from "@/features/tournament/rewards";
+import { EP_MODE_HINT, rewardsLocked, supportsEP } from "@/features/tournament/rewards";
 import { api, qk } from "@/lib/api";
 import { formatDateTime, statusLabel } from "@/lib/format";
 import { mapOptionsForMode } from "@/lib/maps";
@@ -800,6 +800,11 @@ function NewTournamentDialog({
 
   const submitForm = handleSubmit((values) => {
     if (!rewardsForm.validate()) return;
+    if (rewardsForm.type === "evo_points" && !supportsEP(values.mode)) {
+      toast.error(EP_MODE_HINT);
+      document.getElementById("nt-reward")?.focus();
+      return;
+    }
     const description = values.description.trim();
     const roomCode = values.roomCode.trim();
     mutation.mutate({
@@ -1237,7 +1242,7 @@ function NewTournamentDialog({
           error={errors.captainQqGroup?.message}
         />
 
-        <RewardsEditor id="nt-reward" form={rewardsForm} />
+        <RewardsEditor id="nt-reward" form={rewardsForm} mode={mode} />
 
         {/* 波 P11：落点是大逃杀概念——娱乐 / 竞技场不显示落点设置。 */}
         {mode === "battle_royale" ? (
@@ -1366,6 +1371,15 @@ function EditTournamentDialog({
     if (!rewardLocked && !rewardsForm.validate()) return;
     // 全字段可选：只提交真正改过的，避免回写把进行中赛事的时间/状态撞到校验上
     const original = snapshotOf(tournament);
+    const publishing = tournament.status === "draft" && values.status && values.status !== "cancelled";
+    if (
+      rewardsForm.type === "evo_points" && !supportsEP(values.mode) &&
+      (publishing || values.mode !== original.mode || tournament.rewardType !== rewardsForm.type)
+    ) {
+      toast.error(EP_MODE_HINT);
+      document.getElementById(rewardLocked ? "et-mode" : "et-reward")?.focus();
+      return;
+    }
     const payload: Record<string, unknown> = {};
     if (values.title.trim() !== original.title) payload.title = values.title.trim();
     if (values.brand !== original.brand) payload.brand = values.brand;
@@ -1891,7 +1905,7 @@ function EditTournamentDialog({
           error={errors.captainQqGroup?.message}
         />
 
-        <RewardsEditor id="et-reward" form={rewardsForm} locked={rewardLocked} />
+        <RewardsEditor id="et-reward" form={rewardsForm} mode={mode} locked={rewardLocked} />
 
         <EloSettingField
           id="et-elo-weight"

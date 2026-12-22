@@ -45,6 +45,7 @@ const NewsDetail = lazyPage(() => import("@/pages/NewsDetail"));
 const MyTournaments = lazyPage(() => import("@/pages/MyTournaments"));
 const Organizer = lazyPage(() => import("@/pages/Organizer"));
 const Points = lazyPage(() => import("@/pages/Points"));
+const Store = lazyPage(() => import("@/features/shop/Store"));
 const NotFound = lazyPage(() => import("@/pages/NotFound"));
 const Profile = lazyPage(() => import("@/pages/Profile"));
 const TeamDetail = lazyPage(() => import("@/pages/TeamDetail"));
@@ -103,6 +104,7 @@ export default function App() {
             <Route path="news" element={<News />} />
             <Route path="news/:slug" element={<NewsDetail />} />
             <Route path="points" element={<Points />} />
+            <Route path="store/*" element={<Store />} />
             <Route path="teams" element={<Teams />} />
             <Route path="teams/:id" element={<TeamDetail />} />
             <Route path="transfers" element={<Transfers />} />

@@ -19,6 +19,8 @@ import {
   Palette,
   ScrollText,
   Settings,
+  ShoppingBag,
+  Coins,
   ShieldHalf,
   Trophy,
   UserCheck,
@@ -39,6 +41,8 @@ import Reviews from "./pages/Reviews";
 import Analytics from "./pages/Analytics";
 import Audit from "./pages/Audit";
 import EloPage from "./pages/Elo";
+import ShopAdmin from "./shop/ShopAdmin";
+import EpAdmin from "./pages/EpAdmin";
 import FeedbackQueue from "./pages/Feedback";
 import Appeals from "./pages/Appeals";
 import CasualVotesAdmin from "./pages/CasualVotes";
@@ -106,6 +110,8 @@ const NAV_GROUPS: NavGroup[] = [
       // 波 P9：娱乐赛投票反馈页紧跟办赛申请——投票收集档期、申请与申办落赛事，同一条主办动线。
       { to: "/admin/casual-votes", label: "娱乐赛投票", hint: "casual", icon: Vote, perms: ["casualvotes.manage"] },
       { to: "/admin/elo", label: "ELO 和赛果", hint: "elo", icon: Gauge, perm: "elo.manage" },
+      { to: "/admin/ep", label: "EP 结算", hint: "ep", icon: Coins, perm: "ep.manage" },
+      { to: "/admin/shop", label: "商城管理", hint: "shop", icon: ShoppingBag, perm: "shop.manage" },
       { to: "/admin/analytics", label: "站点分析", hint: "flow", icon: BarChart3, perm: "analytics.read" },
     ],
   },
@@ -564,6 +570,8 @@ export function AdminApp() {
             <Route path="player-stats" element={gate("/admin/player-stats", <PlayerStats />)} />
             <Route path="applications" element={gate("/admin/applications", <Applications />)} />
             <Route path="elo" element={gate("/admin/elo", <EloPage />)} />
+            <Route path="ep" element={gate("/admin/ep", permissions && <EpAdmin />)} />
+            <Route path="shop" element={gate("/admin/shop", permissions && <ShopAdmin />)} />
             <Route path="teams" element={gate("/admin/teams", <Teams />)} />
             <Route path="chat" element={gate("/admin/chat", <Chat />)} />
             {/* 维护员能看用户表，但页面内角色列 / 删除按钮按权限只读 */}
