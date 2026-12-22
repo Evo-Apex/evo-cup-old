@@ -146,7 +146,7 @@ ApexNexus/
 │       ├── lib/                 # API 客户端、类型、格式化
 │       └── store/               # 鉴权会话 + 语言偏好（Zustand）
 ├── design/                      # EVO 设计规范与上游素材谱系
-├── graphics/                    # Evo Cup 横图：用两份 CSV 出积分榜、选手 ELO、MVP、冠军，见 graphics/README.md
+├── graphics/                    # Evo Cup 赛后四图和赛前名单，制图规范见 graphics/README.md
 ├── docs/                        # 规格书、API、截图
 ├── docker-compose.yml
 └── Makefile

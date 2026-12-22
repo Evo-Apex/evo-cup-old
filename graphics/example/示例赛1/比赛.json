@@ -4,6 +4,54 @@
   "开赛时间": "12.20 20:00",
   "局数": 6,
   "MVP": "puddle",
-  "改名": {},
-  "冠军上场": []
+  "改名": {
+    "Rainy Monday": "RM(Rainy Monday)",
+    "Quiet Storm": "QS(Quiet Storm)",
+    "Lighthouse": "LH(Lighthouse)",
+    "Last Bus": "LB(Last Bus)",
+    "Tofu Factory": "TF(Tofu Factory)",
+    "云上咖啡馆": "云上(云上咖啡馆)",
+    "Slow Motion Club": "SMC(Slow Motion Club)",
+    "慢热型选手": "慢热(慢热型选手)",
+    "Copper Fox": "CF(Copper Fox)",
+    "Paper Plane(PPL)": "PPL(Paper Plane)",
+    "Moon Rabbit[MRB]": "MRB(Moon Rabbit)",
+    "Nine Lives": "NL(Nine Lives)",
+    "ZeroSugar": "ZS(ZeroSugar)"
+  },
+  "冠军上场": [],
+  "队徽": true,
+  "冠军头像": true,
+  "无队徽": {
+    "RM": "RM",
+    "QS": "QS",
+    "LH": "LH",
+    "LB": "LB",
+    "TF": "TF",
+    "番茄炒蛋": "番茄",
+    "云上": "云上",
+    "SMC": "SM",
+    "海盐芝士": "海盐",
+    "青柠汽水": "青柠",
+    "慢热": "慢热",
+    "CF": "CF",
+    "北极星": "北极",
+    "PPL": "PP",
+    "Kite": "Ki",
+    "MRB": "MR",
+    "NL": "NL",
+    "ZS": "ZS",
+    "三点五十": "三点",
+    "404": "40"
+  },
+  "冠军默认头像": {
+    "9000042": "MO",
+    "9000043": "雨伞"
+  },
+  "积分榜标注": {
+    "404": "移出比赛"
+  },
+  "不计ELO": [
+    "404"
+  ]
 }

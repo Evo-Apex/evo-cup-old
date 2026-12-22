@@ -3,6 +3,7 @@ import csv
 import json
 import re
 import sys
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -66,6 +67,9 @@ def load_config(folder):
         raise Stop(f"比赛.json 的格式不对：{e}") from None
     if not isinstance(cfg.get("赛事"), str) or not cfg["赛事"].strip() or not isinstance(cfg.get("届"), int):
         raise Stop("比赛.json 里要有「赛事」和「届」", ['问制图人：这是什么赛事、第几届？写成 "赛事": "训练赛", "届": 1'])
+    for key in ("队徽", "冠军头像", "使用后台ELO"):
+        if key in cfg and not isinstance(cfg[key], bool):
+            raise Stop(f"比赛.json 的「{key}」只能写 true 或 false")
     return cfg
 
 
@@ -199,7 +203,7 @@ def find_champions(teams, players, cfg):
         return mine
     names = cfg.get("冠军上场") or []
     picked = [p for n in names for p in mine if p["name"] == n]
-    if len(picked) != PLAYERS:
+    if len(picked) != PLAYERS or len({p["id"] for p in picked}) != PLAYERS:
         raise Stop(f"冠军 {teams[0]['name']} 有 {len(mine)} 个人上过场：{'、'.join(p['name'] for p in mine)}",
                    [f'问制图人冠军图放哪 {PLAYERS} 个，写成 "冠军上场": ["名字1", "名字2", "名字3"]'])
     return picked
@@ -239,10 +243,59 @@ def load_weight(cfg):
     return w
 
 
-def rate(players, book, after, event, weight=1):
+def load_official(folder, players):
+    """用编号和原始队名核对后台明细。缺行时不能混入本地估分。"""
+    fields = ["选手编号", "选手", "战队", "原来", "变动", "之后"]
+    source = read_csv(folder / "后台ELO.csv", fields, "请提供本场完整的后台加减分明细")
+    rows = {r["选手编号"]: r for r in source}
+    if len(rows) != len(source) or set(rows) != {p["id"] for p in players}:
+        raise Stop("后台 ELO 选手有遗漏、重复或多余，请核对本场和不计分队伍")
+    scores = {}
+    for p in players:
+        row = rows[p["id"]]
+        if (row["选手"], row["战队"]) != (p["name"], p["key"]):
+            raise Stop(f"后台 ELO 与原始选手名或战队不符：{p['name']}")
+        try:
+            before, delta, after = (Decimal(row[k]) for k in fields[3:])
+            if not all(x.is_finite() and x == x.quantize(Decimal("0.01")) for x in (before, delta, after)):
+                raise ValueError
+        except (InvalidOperation, ValueError, TypeError):
+            raise Stop(f"后台 ELO 分数格式有误：{p['name']}") from None
+        if before + delta != after:
+            raise Stop(f"后台 ELO 加减不符：{p['name']}")
+        scores[p["id"]] = before, delta, after
+    return scores
+
+
+def settle(folder, cfg, players):
+    """全场通过逐局校验后才筛选结算名单。标注不影响计分。"""
+    ids = [p["id"] for p in players]
+    if not all(ids) or len(set(ids)) != len(ids):
+        raise Stop("选手编号为空或重复，请核对选手.csv")
+    excluded = cfg.get("不计ELO", [])
+    if not isinstance(excluded, list) or not all(isinstance(tag, str) for tag in excluded):
+        raise Stop("「不计ELO」应填写展示简称列表")
+    tags = {split_tag(p["team"])[0] for p in players}
+    if set(excluded) - tags or len(excluded) != len(set(excluded)):
+        raise Stop("「不计ELO」找不到战队或重复，请核对改名")
+    eligible = [p for p in players if split_tag(p["team"])[0] not in excluded]
+    if len({p["key"] for p in eligible}) < 2:
+        raise Stop("参与 ELO 的战队少于两队，请核对「不计ELO」")
+    if (folder / "后台ELO.csv").is_file() and not cfg.get("使用后台ELO"):
+        raise Stop("已找到后台ELO.csv，请核对场次后启用「使用后台ELO」，或移走无关明细")
+    official = load_official(folder, eligible) if cfg.get("使用后台ELO") else None
+    rated, ledger, notes = rate(eligible, *load_ratings(folder, cfg), f"{cfg['赛事']}{cfg['届']}", load_weight(cfg), official)
+    if excluded:
+        notes.append(f"{'、'.join(excluded)} 不计本场 ELO，保留积分榜名次。共 {len(eligible)} 人参与结算。")
+    if official is not None:
+        notes.append(f"已按后台逐人核对 {len(rated)} 人的赛前分、变动和赛后分。")
+    else:
+        notes.append("本场 ELO 为本地计算结果，发布前请与后台结算明细核对。")
+    return rated, ledger, notes
+
+
+def rate(players, book, after, event, weight=1, official=None):
     """算这一场的 ELO。返回 (上过场的选手，按赛后分数排好；完整的赛后名册；要告诉制图人的话)。"""
-    sys.path.insert(0, str(MODEL))
-    import elo_model
     by_id, by_name = {x["id"]: x for x in book if x["id"]}, {x["name"]: x for x in book if not x["id"]}
     rows, new, used = [], [], set()
     for p in players:
@@ -255,9 +308,20 @@ def rate(players, book, after, event, weight=1):
                      "kp": min(1.0, (p["kills"] + p["assists"]) / p["team_kills"]) if p["team_kills"] else None, "avg_place": p["place"], "lobby_games": p["games"],
                      "rating": old["now"] if old else START, "games": old["games"] if old else 0, "best": old["best"] if old else START,
                      "ever_top": bool(old and old["games"] and old["best"] >= START)})
-    out = elo_model.rate_lobby(rows, n_teams=LOBBY, stage_weight=weight)
+    if official is None:
+        sys.path.insert(0, str(MODEL))
+        import elo_model
+        out = elo_model.rate_lobby(rows, n_teams=LOBBY, stage_weight=weight)
+        for r in out:
+            r["now"] = round(r["rating"] + r["dR"], 2)
+    else:
+        out = rows
+        for r in out:
+            before, r["dR"], r["now"] = official[r["id"]]
+            if before != Decimal(str(r["rating"])):
+                raise Stop(f"后台赛前分和名册不符：{r['name']}")
+            r["best"] = Decimal(str(r["best"]))
     for r in out:
-        r["now"] = round(r["rating"] + r["dR"], 2)
         r["total_games"] = r["games"] + r["lobby_games"]
         r["best"] = max(r["best"], r["now"])
     out.sort(key=lambda r: (-r["now"], r["name"]))

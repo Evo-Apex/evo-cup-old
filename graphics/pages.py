@@ -39,6 +39,14 @@ h1 b{font-size:148px;color:#3B9EFF}
 .sub strong b{font-weight:700}
 .sub span{font-size:30px;font-weight:600;color:#9FB0C3}
 .bar{display:block;height:30px;background:#E8ECF1;clip-path:polygon(17.13px 0,100% 0,100% 100%,0 100%)}
+.club{display:flex;align-items:center;gap:16px;min-width:0;--size:52px}
+.badge{display:grid;place-items:center;flex:none;width:var(--size);height:var(--size);
+ object-fit:contain;border-radius:12%;font:700 calc(var(--size)*.43)/1 "Evo Latin","Evo CJK",sans-serif}
+span.badge{background:#1A3049;color:#B7D9FF}
+.club .note{flex:none;font-size:21px;font-weight:600;line-height:1.35;
+ padding:1px 10px 3px;color:#FFCA89;background:#382B22}
+.champ .club{flex:1;--size:112px;gap:26px;margin-right:24px;align-self:center}
+.mvp .club{flex:none;--size:58px;gap:14px;align-self:center}
 """
 
 # 放不下的字从原来的字号往下缩，最小 data-min；缩过的、还放不下的写进 body 的 data-report
@@ -46,7 +54,7 @@ FIT = """
 document.fonts.ready.then(()=>{const r={small:[],over:[]};
 for(const el of document.querySelectorAll('.fit')){const s0=parseFloat(getComputedStyle(el).fontSize),lo=+el.dataset.min;let s=s0;
 while(el.scrollWidth>el.clientWidth&&s>lo){s-=.5;el.style.fontSize=s+'px'}
-const t=el.dataset.t;if(el.scrollWidth>el.clientWidth)r.over.push(t);else if(s<s0)r.small.push(t+'（'+s0+' → '+s+'）')}
+const t=el.dataset.t;if(el.scrollWidth>el.clientWidth||(el.classList.contains('long')&&el.offsetHeight>el.parentElement.clientHeight))r.over.push(t);else if(s<s0)r.small.push(t+'（'+s0+' → '+s+'）')}
 document.body.dataset.report=JSON.stringify(r)})
 """
 
@@ -79,6 +87,19 @@ def icon(key):
     raw = base64.b64encode((ASSETS / "legends" / data.LEGENDS[key]["file"]).read_bytes()).decode()
     uri = f"data:image/svg+xml;base64,{raw}"
     return f'<i class="icon" style="-webkit-mask-image:url({uri});mask-image:url({uri})"></i>'
+
+
+def picture(value, cls):
+    if isinstance(value, Path):
+        return f'<img class="{cls}" src="{value.as_uri()}" alt="">'
+    return f'<span class="{cls}">{esc(value)}</span>'
+
+
+def club(name, label, badges, note=""):
+    tag = data.split_tag(name)[0]
+    badge = picture(badges[tag], "badge") if badges else ""
+    annotation = f'<span class="note">{esc(note)}</span>' if note else ""
+    return f'<span class="club">{badge}{label}{annotation}</span>'
 
 
 def frame(css, title, body):
@@ -122,7 +143,8 @@ def roster(cfg, teams):
 
 
 # ---------------- 积分榜 ----------------
-def board(cfg, teams):
+def board(cfg, teams, badges):
+    labels = cfg.get("积分榜标注", {})
     css = """
 .cols{position:absolute;left:96px;right:96px;top:300px;display:grid;grid-template-columns:1fr 1fr;column-gap:32px}
 .r{display:grid;grid-template-columns:84px 1fr 130px 150px;align-items:center;height:68px;padding-right:28px;background:#0F141A}
@@ -136,9 +158,13 @@ def board(cfg, teams):
 .r:not(.th) .k,.r:not(.th) .s{font-size:40px;font-weight:700}
 """
     cols = []
+    def team_cell(name):
+        text = fit(team_html(name), name, "tn")
+        return club(name, text, badges, labels.get(data.split_tag(name)[0]))
+
     for part in (teams[:10], teams[10:]):
         rows = "".join(f'<div class="r{" odd" if i % 2 == 0 else ""}"><span class="rk num{" top" if t["rank"] <= 3 else ""}">{t["rank"]}</span>'
-                       f'{fit(team_html(t["name"]), t["name"], "tn")}<span class="k num">{t["kills"]}</span><span class="s num">{t["score"]}</span></div>'
+                       f'{team_cell(t["name"])}<span class="k num">{t["kills"]}</span><span class="s num">{t["score"]}</span></div>'
                        for i, t in enumerate(part))
         if part:
             cols.append(f'<div><div class="r th"><span></span><span>战队</span><span class="k">击杀</span><span class="s">总分</span></div>{rows}</div>')
@@ -146,32 +172,36 @@ def board(cfg, teams):
 
 
 # ---------------- 选手 ELO ----------------
-def elo(cfg, rated):
+def elo(cfg, rated, badges):
     per = max(20, -(-len(rated) // 3))
     css = f"""
 .cols{{position:absolute;left:96px;right:96px;top:288px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:20px}}
-.r{{display:grid;grid-template-columns:40px minmax(0,1fr) 148px 56px 68px;column-gap:5px;align-items:center;height:{716 // per}px;padding-right:10px;background:#0F141A;line-height:1.2}}
+.r{{display:grid;grid-template-columns:35px minmax(0,1fr) 98px 75px 98px;column-gap:4px;align-items:center;height:{716 // per}px;padding-right:8px;background:#0F141A;line-height:1.2}}
 .r.odd{{background:#141B24}}
 .r.th{{height:30px;font-size:21px;color:#9FB0C3}}
 .r:not(.th) .rk{{text-align:center;font-size:21px;font-weight:600;color:#9FB0C3}}
 .r:not(.th) .rk.top{{color:#3B9EFF;font-weight:700}}
-.pn{{font-size:22px}}
-.tm{{font-size:21px;font-weight:600;color:#9FB0C3}}
+.pn{{font-size:22px;white-space:pre}}
+.pn.long{{font-size:15px;line-height:1.1;white-space:normal;overflow-wrap:anywhere;text-wrap:balance}}
+.tm{{font-size:21px;font-weight:600;color:#BAC9D8}}
+.r .club{{--size:26px;gap:6px}}
+.r.th span:nth-child(3){{padding-left:{32 if badges else 0}px}}
 .r .d,.r .n{{text-align:right}}
-.r:not(.th) .d{{font-size:23px;font-weight:600;color:#9FB0C3}}
+.r:not(.th) .d{{font-size:20px;font-weight:600;color:#9FB0C3}}
 .r:not(.th) .d.up{{color:#3B9EFF}}
-.r:not(.th) .n{{font-size:25px;font-weight:700}}
+.r:not(.th) .n{{font-size:22px;font-weight:700}}
 """
     cols = []
     for c in range(0, len(rated), per):
         rows = []
         for i, p in enumerate(rated[c:c + per]):
-            no, now = c + i + 1, round(p["now"])
-            d = now - round(p["rating"])  # 用取整后的两个分数相减，图上「变动」和「总分」才对得上
-            sign = f"+{d}" if d > 0 else (f"−{-d}" if d < 0 else "0")
+            no, d = c + i + 1, p["dR"]
+            sign = f"{d:+.2f}".replace("-", "−") if d else "0.00"
+            cls = "pn who long" if len(p["name"]) >= 18 else "pn who"
+            team = fit(esc(data.split_tag(p["team"])[0]), p["team"], "tm", 16)
             rows.append(f'<div class="r{" odd" if i % 2 == 0 else ""}"><span class="rk num{" top" if no <= 3 else ""}">{no}</span>'
-                        f'{fit(esc(p["name"]), p["name"], "pn who", 16)}{fit(esc(data.split_tag(p["team"])[0]), p["team"], "tm", 16)}'
-                        f'<span class="d num{" up" if d > 0 else ""}">{sign}</span><span class="n num">{now}</span></div>')
+                        f'{fit(esc(p["name"]), p["name"], cls, 16)}{club(p["team"], team, badges)}'
+                        f'<span class="d num{" up" if d > 0 else ""}">{sign}</span><span class="n num">{p["now"]:.2f}</span></div>')
         cols.append(f'<div><div class="r th"><span></span><span>选手</span><span>战队</span><span class="d">变动</span><span class="n">总分</span></div>{"".join(rows)}</div>')
     return frame(css, event_title(cfg, "选手 ELO"), f'<div class="cols">{"".join(cols)}</div>')
 
@@ -180,12 +210,12 @@ def elo(cfg, rated):
 STATS = (("击杀", "kills"), ("伤害", "dmg"), ("击倒", "knocks"), ("助攻", "assists"))
 
 
-def mvp(cfg, players, me, face):
+def mvp(cfg, players, me, face, badges):
     css = """
 .mvp{position:absolute;left:0;right:0;top:300px;bottom:0;padding:16px 96px 0;background:#0F141A}
 .up{display:grid;grid-template-columns:380px minmax(0,1fr);column-gap:48px;height:380px}
 .art{width:380px;height:380px;background:#12284A;display:flex;align-items:center;justify-content:center}
-.art .icon{width:260px;height:260px}
+.art{color:#C5DCF5;font-size:160px;font-weight:700;line-height:1;letter-spacing:.035em}
 .art img{display:block;width:100%;height:100%;object-fit:cover}
 .id{display:flex;align-items:baseline;gap:36px;height:132px;margin-top:-14px}
 .id .who{flex:0 1 auto;font-size:104px;font-weight:700;line-height:1.2}
@@ -207,15 +237,16 @@ def mvp(cfg, players, me, face):
         rk = 1 + sum(p[key] > me[key] for p in players)
         cells.append(f'<div class="cell"><p>{label}</p><b class="num">{me[key]:,}</b><em class="num{" top" if rk <= 3 else ""}">第 {rk} / {len(players)}</em></div>')
     legends = me["legends"][:6]
-    art = f'<img src="{face.as_uri()}">' if face else icon(legends[0])
+    art = f'<img src="{face.as_uri()}" alt="">' if isinstance(face, Path) else esc(face)
+    team = f'<span class="tn">{esc(data.split_tag(me["team"])[0])}</span>'
     lgs = "".join(f'<div class="lg">{icon(k)}{data.LEGENDS[k]["zh"]}</div>' for k in legends)
     return frame(css, hero_title(cfg, "MVP"), f'<div class="mvp"><div class="up"><div class="art cut">{art}</div><div>'
-                 f'<div class="id">{fit(esc(me["name"]), me["name"], "who", 48)}<span class="tn">{esc(data.split_tag(me["team"])[0])}</span></div>'
+                 f'<div class="id">{fit(esc(me["name"]), me["name"], "who", 48)}{club(me["team"], team, badges)}</div>'
                  f'<div class="lgs{" many" if len(legends) > 3 else ""}">{lgs}</div></div></div><div class="grid">{"".join(cells)}</div></div>')
 
 
 # ---------------- 冠军 ----------------
-def champion(cfg, team, three):
+def champion(cfg, team, three, portraits, badges):
     css = """
 .champ{position:absolute;left:92px;right:96px;top:296px;display:flex;align-items:flex-end;justify-content:space-between}
 .champ .tn{flex:1;font-size:112px;font-weight:700;line-height:1.05}
@@ -230,6 +261,13 @@ def champion(cfg, team, three):
 .card .top .icon{width:132px;height:132px}
 .card .top.many{gap:14px}
 .card .top.many .icon{width:78px;height:78px}
+.card .top:has(.portrait){justify-content:flex-start;padding:0 36px;gap:24px}
+.portrait{display:grid;place-items:center;flex:none;width:152px;height:152px;object-fit:cover;
+      background:#0F1928;color:#C5DCF5;font-size:64px;font-weight:700;letter-spacing:.035em;
+      clip-path:polygon(0 0,calc(100% - 14px) 0,100% 24px,100% 100%,0 100%)}
+.picks{display:flex;align-items:center;justify-content:center;flex:1;gap:12px;flex-wrap:wrap}
+.card .top .picks .icon{width:91px;height:91px}
+.card .top.many .picks .icon{width:72px;height:72px}
 .card .bd{padding:26px 36px 0}
 .card .pn{font-size:44px;font-weight:700;line-height:1.3}
 .st{display:grid;grid-template-columns:1fr 1fr;margin-top:18px;border-top:3px solid #E8ECF1}
@@ -241,9 +279,12 @@ def champion(cfg, team, three):
     cards = []
     for p in three:
         st = "".join(f'<div><p>{label}</p><b class="num">{p[key]:,}</b></div>' for label, key in STATS)
-        cards.append(f'<div class="card cut"><div class="top{" many" if len(p["legends"]) > 3 else ""}">{"".join(icon(k) for k in p["legends"][:6])}</div>'
+        icons = "".join(icon(k) for k in p["legends"][:6])
+        if cfg.get("冠军头像", True):
+            icons = picture(portraits[p["id"]], "portrait") + f'<div class="picks">{icons}</div>'
+        cards.append(f'<div class="card cut"><div class="top{" many" if len(p["legends"]) > 3 else ""}">{icons}</div>'
                      f'<div class="bd">{fit(esc(p["name"]), p["name"], "pn who")}<div class="st">{st}</div></div></div>')
     total = "".join(f'<div><p>{label}</p><b class="num{hi}">{v}</b></div>' for label, v, hi in
                     (("总分", team["score"], " hi"), ("总击杀", team["kills"], ""), ("平均名次", f'{team["place"]:.1f}', "")))
-    return frame(css, hero_title(cfg, "冠军"), f'<div class="champ">{fit(team_html(team["name"]), team["name"], "tn", 56)}<div class="sum">{total}</div></div>'
+    return frame(css, hero_title(cfg, "冠军"), f'<div class="champ">{club(team["name"], fit(team_html(team["name"]), team["name"], "tn", 56), badges)}<div class="sum">{total}</div></div>'
                  f'<div class="cards">{"".join(cards)}</div>')
