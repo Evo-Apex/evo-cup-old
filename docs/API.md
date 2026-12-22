@@ -232,7 +232,9 @@ Row：`{rank, teamId, name, tag, logoUrl, totalPoints, totalKills, rounds, bestM
 
 **赛事来源与模式**：`kind` = `official(官方) | community(社区)`；`mode` = `battle_royale(大逃杀，默认 20 队) | casual(娱乐，默认 4 队) | arena(竞技场，固定 2 队 3v3)`；`teamSize` 默认 3。列表接口支持 `?kind=` 与 `?mode=` 过滤。
 
-**赛事奖励**：`rewardType` = `none(无，默认) | evo_points(EVO 积分，不写明细) | custom(奖品或现金)`；`custom` 时 `rewards` 写 1-20 行，其余两种会清空明细。每行 `{target, rankFrom, rankTo, kind, name, quantity, amount}`：`target` = `rank | mvp`；名次从 `rankFrom` 到 `rankTo`，`rankTo` 传 0 表示只有一个名次，不能超过 `maxTeams`；`kind` = `item`（用 `name` + `quantity`）或 `cash`（用 `amount`，单位元）。名次奖励按每支战队算，MVP 按个人算。奖品和现金可以混着写，同一名次可以写几行。网站只展示，不发放。
+**赛事奖励**：`rewardType` = `none(无，默认) | evo_points(EP，仅大逃杀) | custom(奖品或现金)`；`custom` 时 `rewards` 写 1-20 行，其余两种会清空明细。每行 `{target, rankFrom, rankTo, kind, name, quantity, amount}`：`target` = `rank | mvp`；名次从 `rankFrom` 到 `rankTo`，`rankTo` 传 0 表示只有一个名次，不能超过 `maxTeams`；`kind` = `item`（用 `name` + `quantity`）或 `cash`（用 `amount`，单位元）。名次奖励按每支战队算，MVP 按个人算。奖品和现金可以混着写，同一名次可以写几行。自定义奖品和现金仅作展示。
+
+EP 根据最终赛果和个人出场比例计算，由授权管理员确认发放。详见 [EP 账户与赛事结算](EP-API.md) 和 [商城与订单接口](SHOP-API.md)。
 
 
 ### 5.1 后台联动
